@@ -1,0 +1,38 @@
+name: AtomLite ISO v2
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+      - name: Find and check the script
+        run: |
+          S="$(grep -la 'atomlite-rev-2' -- * 2>/dev/null | xargs -d '\n' -r ls -S | head -n1)"
+          if [ -z "$S" ]; then
+            echo "::error::No up-to-date AtomLite script in the repo. Upload the newest build-atomlite.sh and run again."
+            ls -la
+            exit 1
+          fi
+          echo "Using: $S ($(wc -c < "$S") bytes, $(wc -l < "$S") lines)"
+          bash -n "$S"
+          if ! tail -n 2 "$S" | grep -q esac; then
+            echo "::error::The script file is cut off at the end. Upload it again."
+            exit 1
+          fi
+          cp -- "$S" atomlite-run.sh
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - run: bash atomlite-run.sh docker
+      - name: Show the end of the build log
+        if: failure()
+        run: tail -n 40 atomlite-build.log || echo "(no build log yet - open the step above)"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: AtomLite-*.iso
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          path: atomlite-build.log
+          archive: false
